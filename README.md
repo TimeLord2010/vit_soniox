@@ -1,39 +1,78 @@
-<!-- 
-This README describes the package. If you publish this package to pub.dev,
-this README's contents appear on the landing page for your package.
+# vit_soniox
 
-For information about how to write a good package README, see the guide for
-[writing package pages](https://dart.dev/tools/pub/writing-package-pages). 
-
-For general information about developing packages, see the Dart guide for
-[creating packages](https://dart.dev/guides/libraries/create-packages)
-and the Flutter guide for
-[developing packages and plugins](https://flutter.dev/to/develop-packages). 
--->
-
-TODO: Put a short description of the package here that helps potential users
-know whether this package might be useful for them.
+A Dart package for real-time speech-to-text transcription using the [Soniox](https://soniox.com) WebSocket API.
 
 ## Features
 
-TODO: List what your package can do. Maybe include images, gifs, or videos.
+- Real-time transcription with final and non-final token streams
+- Configurable audio format, language hints, speaker diarization, and endpoint detection
+- Bring-your-own WebSocket transport via `WebsocketContract`
 
-## Getting started
-
-TODO: List prerequisites and provide or point to information on how to
-start using the package.
-
-## Usage
-
-TODO: Include short and useful examples for package users. Add longer examples
-to `/example` folder. 
+## Example
 
 ```dart
-const like = 'sample';
+import 'package:vit_soniox/vit_soniox.dart';
+
+void main() {
+  final config = SonioxSessionConfig(
+    apiKey: 'your-api-key',
+    audio: AudioConfig.pcms16le(),
+    languageHints: ['en'],
+  );
+
+  // CustomWebsocket implements WebsocketContract using your platform's WebSocket library.
+  final soniox = SonioxWebsocket(config, websocket: CustomWebsocket());
+
+  soniox.nonFinaltranscription.listen((text) {
+    print('[Partial] $text');
+  });
+
+  soniox.finalTranscription.listen((text) {
+    print('[Final] $text');
+  });
+
+  soniox.errors.listen((error) {
+    print('[Error] ${error.code}: ${error.message}');
+  });
+
+  soniox.connect();
+
+  // Stream audio chunks as Uint8List
+  // soniox.addAudio(audioChunk);
+
+  // When done:
+  // soniox.disconnect();
+}
 ```
 
-## Additional information
+## Implementing WebsocketContract
 
-TODO: Tell users more about the package: where to find more information, how to 
-contribute to the package, how to file issues, what response they can expect 
-from the package authors, and more.
+Use `web_socket_channel` to implement the transport layer:
+
+```dart
+import 'dart:typed_data';
+import 'package:vit_soniox/vit_soniox.dart';
+import 'package:web_socket_channel/web_socket_channel.dart';
+
+class CustomWebsocket with WebsocketContract {
+  WebSocketChannel? _channel;
+
+  @override
+  Future<void> connect(String url) async {
+    _channel = WebSocketChannel.connect(Uri.parse(url));
+    await _channel!.ready.timeout(Duration(seconds: 5));
+  }
+
+  @override
+  Stream<String> get stream => _channel!.stream.cast<String>();
+
+  @override
+  void send(String data) => _channel?.sink.add(data);
+
+  @override
+  void sendBinary(Uint8List data) => _channel?.sink.add(data);
+
+  @override
+  void close() => _channel?.sink.close();
+}
+```
