@@ -45,6 +45,10 @@ void main() {
 }
 ```
 
+## Example App
+
+For a complete working example application, check out [vit_soniox_example](https://github.com/TimeLord2010/vit_soniox_example).
+
 ## Implementing WebsocketContract
 
 Use `web_socket_channel` to implement the transport layer:
