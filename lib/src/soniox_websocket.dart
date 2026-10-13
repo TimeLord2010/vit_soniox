@@ -58,44 +58,48 @@ class SonioxWebsocket {
     isConnecting = true;
 
     String url = 'wss://stt-rt.soniox.com/transcribe-websocket';
-    await websocket.connect(url);
-
     try {
-      isConnected = true;
+      await websocket.connect(url);
+    } catch (e) {
+      // The contract lets connect throw (including timeouts). Report it on the
+      // errors stream instead of leaving an unhandled exception and a session
+      // stuck in isConnecting, which would make every later connect a no-op.
       isConnecting = false;
-
-      _send(config.toMap);
-
-      websocket.stream.listen((message) {
-        _rawMessageController.add(message);
-
-        // Decode JSON string into a map
-        final decoded = jsonDecode(message);
-
-        if (decoded case {
-          'error_code': String errorCode,
-          'error_message': String errorMessage,
-        }) {
-          final error = SonioxError(
-            code: int.tryParse(errorCode) ?? 0,
-            message: errorMessage,
-          );
-          _errorController.add(error);
-        } else if (decoded case {'tokens': List tokens}) {
-          var parsedTokens = tokens.map((x) => TranscriptionToken.fromMap(x));
-          var transcription = SonioxTranscription(
-            tokens: parsedTokens.toList(),
-          );
-          if (transcription.isNotEmpty) {
-            _transcriptionController.add(transcription);
-          }
-        } else {
-          print('---- Unhandled event: $message');
-        }
-      });
-    } on TimeoutException {
-      disconnect();
+      _errorController.add(SonioxError(code: 0, message: e.toString()));
+      return;
     }
+
+    isConnected = true;
+    isConnecting = false;
+
+    _send(config.toMap);
+
+    websocket.stream.listen((message) {
+      _rawMessageController.add(message);
+
+      // Decode JSON string into a map
+      final decoded = jsonDecode(message);
+
+      // Soniox sends error_code as an int, and error responses also carry an
+      // empty `tokens` list, so this must be checked before the tokens case.
+      if (decoded case {'error_code': Object errorCode}) {
+        final error = SonioxError(
+          code: errorCode is int ? errorCode : int.tryParse('$errorCode') ?? 0,
+          message: '${decoded['error_message'] ?? decoded['error_type'] ?? ''}',
+        );
+        _errorController.add(error);
+      } else if (decoded case {'tokens': List tokens}) {
+        var parsedTokens = tokens.map((x) => TranscriptionToken.fromMap(x));
+        var transcription = SonioxTranscription(
+          tokens: parsedTokens.toList(),
+        );
+        if (transcription.isNotEmpty) {
+          _transcriptionController.add(transcription);
+        }
+      } else {
+        print('---- Unhandled event: $message');
+      }
+    });
   }
 
   void disconnect() {
