@@ -25,6 +25,12 @@ class SonioxWebsocket {
 
   bool isConnecting = false;
 
+  /// Session already closed: guards against events (and a config send) that
+  /// arrive after [disconnect] closed the controllers.
+  bool _closed = false;
+
+  StreamSubscription<String>? _socketSubscription;
+
   final _connectionController = StreamController<bool>.broadcast();
 
   final _transcriptionController =
@@ -58,6 +64,7 @@ class SonioxWebsocket {
     isConnecting = true;
 
     String url = 'wss://stt-rt.soniox.com/transcribe-websocket';
+    _closed = false;
     try {
       await websocket.connect(url);
     } catch (e) {
@@ -65,16 +72,33 @@ class SonioxWebsocket {
       // errors stream instead of leaving an unhandled exception and a session
       // stuck in isConnecting, which would make every later connect a no-op.
       isConnecting = false;
-      _errorController.add(SonioxError(code: 0, message: e.toString()));
+      _addError(SonioxError(code: 0, message: e.toString()));
+      return;
+    }
+
+    // The session can be closed while `connect` is still awaiting (the app
+    // rebuilds the session at the end of a capture): sending the config then
+    // would throw "Cannot add event after closing" on a dead sink.
+    if (_closed) {
+      websocket.close();
       return;
     }
 
     isConnected = true;
     isConnecting = false;
 
-    _send(config.toMap);
+    try {
+      _send(config.toMap);
+    } catch (e) {
+      isConnected = false;
+      _addError(SonioxError(code: 0, message: e.toString()));
+      return;
+    }
 
-    websocket.stream.listen((message) {
+    _socketSubscription = websocket.stream.listen((message) {
+      // Last message of a socket can arrive after `disconnect` closed the
+      // controllers; adding there throws into the zone as an unhandled error.
+      if (_closed) return;
       _rawMessageController.add(message);
 
       // Decode JSON string into a map
@@ -87,13 +111,13 @@ class SonioxWebsocket {
           code: errorCode is int ? errorCode : int.tryParse('$errorCode') ?? 0,
           message: '${decoded['error_message'] ?? decoded['error_type'] ?? ''}',
         );
-        _errorController.add(error);
+        _addError(error);
       } else if (decoded case {'tokens': List tokens}) {
         var parsedTokens = tokens.map((x) => TranscriptionToken.fromMap(x));
         var transcription = SonioxTranscription(
           tokens: parsedTokens.toList(),
         );
-        if (transcription.isNotEmpty) {
+        if (transcription.isNotEmpty && !_transcriptionController.isClosed) {
           _transcriptionController.add(transcription);
         }
       } else {
@@ -103,15 +127,22 @@ class SonioxWebsocket {
   }
 
   void disconnect() {
+    _closed = true;
     isConnected = false;
     isConnecting = false;
+    _socketSubscription?.cancel();
+    _socketSubscription = null;
     websocket.close();
-    _transcriptionController.close();
-    _rawMessageController.close();
-    _errorController.close();
+    if (!_transcriptionController.isClosed) _transcriptionController.close();
+    if (!_rawMessageController.isClosed) _rawMessageController.close();
+    if (!_errorController.isClosed) _errorController.close();
   }
 
   void addAudio(Uint8List data) => websocket.sendBinary(data);
 
   void _send(Map<String, dynamic> data) => websocket.send(jsonEncode(data));
+
+  void _addError(SonioxError error) {
+    if (!_errorController.isClosed) _errorController.add(error);
+  }
 }

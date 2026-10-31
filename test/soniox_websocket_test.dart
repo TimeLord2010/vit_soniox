@@ -9,11 +9,16 @@ class FakeWebsocket with WebsocketContract {
   final sent = <String>[];
   Object? connectError;
 
+  /// Segura o `connect` até o teste liberar, para exercitar a corrida com
+  /// `disconnect`.
+  Completer<void>? connectGate;
+
   void receive(String message) => _incoming.add(message);
 
   @override
   Future<void> connect(String url) async {
     if (connectError != null) throw connectError!;
+    if (connectGate != null) await connectGate!.future;
   }
 
   @override
@@ -141,6 +146,49 @@ void main() {
     expect(token.text, 'oi');
     expect(token.isFinal, isFalse);
     expect(token.startMs, isNull);
+  });
+
+  test('disconnect while connecting does not send on a closed socket', () async {
+    final gate = Completer<void>();
+    final websocket = FakeWebsocket()..connectGate = gate;
+    final session = _session(websocket);
+
+    session.connect();
+    await pumpEventQueue();
+    session.disconnect();
+
+    gate.complete();
+    await pumpEventQueue();
+
+    // Sem o guarda, `_send` estourava "Cannot add event after closing" no sink
+    // já fechado (o app reconstrói a sessão no fim da captura).
+    expect(websocket.sent, isEmpty);
+    expect(session.isConnected, isFalse);
+  });
+
+  test('a message arriving after disconnect is dropped silently', () async {
+    final websocket = FakeWebsocket();
+    final session = _session(websocket);
+    final transcriptions = <SonioxTranscription>[];
+    session.transcription.listen(transcriptions.add);
+
+    session.connect();
+    await pumpEventQueue();
+    websocket.receive(
+      '{"tokens":[{"text":"oi","start_ms":0,"end_ms":1,"confidence":1,'
+      '"is_final":true}]}',
+    );
+    await pumpEventQueue();
+    expect(transcriptions, hasLength(1));
+
+    session.disconnect();
+    websocket.receive(
+      '{"tokens":[{"text":" tarde","start_ms":1,"end_ms":2,"confidence":1,'
+      '"is_final":true}]}',
+    );
+    await pumpEventQueue();
+
+    expect(transcriptions, hasLength(1));
   });
 
   test('tokens of both kinds arrive in one message', () async {
