@@ -51,12 +51,17 @@ class TranscriptionToken {
 
   factory TranscriptionToken.fromMap(Map<String, dynamic> map) {
     return TranscriptionToken(
-      text: map['text'],
-      isFinal: map['is_final'],
-      confidence: (map['confidence'] as num).toDouble(),
-      speaker: map['speaker'],
-      startMs: (map['start_ms'] as num).toInt(),
-      endMs: (map['end_ms'] as num).toInt(),
+      text: map['text'] as String? ?? '',
+      isFinal: map['is_final'] == true,
+      // Os campos numéricos são OPCIONAIS no protocolo: o token traduzido
+      // (`translation_status: "translation"`) não traz `confidence` nem
+      // `start_ms`/`end_ms`. Cast cru aqui derrubava o parse do evento inteiro
+      // — com tradução ligada, cada evento traduzido virava exceção não
+      // tratada e nenhum token chegava aos listeners.
+      confidence: (map['confidence'] as num?)?.toDouble() ?? 0,
+      speaker: map['speaker'] as String?,
+      startMs: (map['start_ms'] as num?)?.toInt(),
+      endMs: (map['end_ms'] as num?)?.toInt(),
     );
   }
 

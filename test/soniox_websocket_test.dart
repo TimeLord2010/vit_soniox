@@ -110,4 +110,60 @@ void main() {
     expect(session.isConnected, isTrue);
     expect(websocket.sent, hasLength(1));
   });
+
+  // Tradução: o token traduzido vem sem `confidence` nem `start_ms`/`end_ms`.
+  // Antes o cast cru estourava e o evento inteiro era perdido.
+  test('accepts a translated token without timestamps or confidence', () async {
+    final websocket = FakeWebsocket();
+    final session = _session(websocket);
+    final transcriptions = <SonioxTranscription>[];
+    session.transcription.listen(transcriptions.add);
+
+    session.connect();
+    await pumpEventQueue();
+    websocket.receive(
+      '{"tokens":[{"text":"Good","is_final":true,"language":"en",'
+      '"translation_status":"translation","source_language":"pt"}]}',
+    );
+    await pumpEventQueue();
+
+    final token = transcriptions.single.tokens.single;
+    expect(token.text, 'Good');
+    expect(token.isFinal, isTrue);
+    expect(token.confidence, 0);
+    expect(token.startMs, isNull);
+    expect(token.endMs, isNull);
+  });
+
+  test('a spoken token without optional fields still parses', () {
+    final token = TranscriptionToken.fromMap({'text': 'oi'});
+
+    expect(token.text, 'oi');
+    expect(token.isFinal, isFalse);
+    expect(token.startMs, isNull);
+  });
+
+  test('tokens of both kinds arrive in one message', () async {
+    final websocket = FakeWebsocket();
+    final session = _session(websocket);
+    final transcriptions = <SonioxTranscription>[];
+    session.transcription.listen(transcriptions.add);
+
+    session.connect();
+    await pumpEventQueue();
+    websocket.receive(
+      '{"tokens":['
+      '{"text":"Bom dia","start_ms":0,"end_ms":10,"confidence":0.9,'
+      '"is_final":true,"translation_status":"original"},'
+      '{"text":"Good morning","is_final":true,'
+      '"translation_status":"translation"}'
+      ']}',
+    );
+    await pumpEventQueue();
+
+    final tokens = transcriptions.single.tokens;
+    expect(tokens, hasLength(2));
+    expect(tokens.first.startMs, 0);
+    expect(tokens.last.startMs, isNull);
+  });
 }
