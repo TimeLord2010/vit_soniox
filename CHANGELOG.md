@@ -1,3 +1,8 @@
+## 2.0.0
+
+- BREAKING: `WebsocketContract.connect` now takes the API key (`connect(url, {String? apiKey})`). Soniox authenticates the WebSocket on the handshake — `Authorization: Bearer <key>` on IO (desktop/mobile/server) or the protocols list `['soniox-api-key', key]` in a browser — and refuses connections without it from 2027-01-15.
+- BREAKING: `SonioxSessionConfig.toMap` no longer includes `api_key`; the key travels with the connection, not in the start message.
+
 ## 1.0.3
 
 - Fix: `disconnect()` during a pending `connect` no longer sends the session config on an already closed socket (`Bad state: Cannot add event after closing`). The connect is abandoned and the socket closed.

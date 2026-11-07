@@ -44,7 +44,7 @@ class MockWebSocket with WebsocketContract {
   Stream<String> get stream => _controller.stream;
 
   @override
-  Future<void> connect(String url) async {
+  Future<void> connect(String url, {String? apiKey}) async {
     await Future.delayed(Duration(milliseconds: 100));
 
     _simulateResponses();
