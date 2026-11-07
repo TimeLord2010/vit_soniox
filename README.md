@@ -7,6 +7,7 @@ A Dart package for real-time speech-to-text transcription using the [Soniox](htt
 - Real-time transcription with final and non-final token streams
 - Configurable audio format, language hints, speaker diarization, and endpoint detection
 - Bring-your-own WebSocket transport via `WebsocketContract`
+- The API key authenticates the CONNECTION (`connect(url, apiKey: ...)`); it is never sent in the start message
 
 ## Example
 

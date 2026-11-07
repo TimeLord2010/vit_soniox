@@ -1,4 +1,7 @@
 class SonioxSessionConfig {
+  /// Chave usada pelo TRANSPORTE para autenticar a conexão (header ou
+  /// subprotocolo). Não vai no `start`: o Soniox recusa conexão sem chave a
+  /// partir de 15/01/2027 e a chave no primeiro frame deixa de valer.
   final String apiKey;
 
   /// Input audio config
@@ -59,7 +62,6 @@ class SonioxSessionConfig {
 
   Map<String, dynamic> get toMap {
     return {
-      'api_key': apiKey,
       'model': model,
       'enable_speaker_diarization': speakerDiarization,
       'language_hints': languageHints,

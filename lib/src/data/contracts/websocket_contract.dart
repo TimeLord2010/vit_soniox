@@ -7,9 +7,17 @@ import 'dart:typed_data';
 mixin WebsocketContract {
   /// Opens the WebSocket connection to [url].
   ///
+  /// [apiKey] is the Soniox API key the server authenticates the CONNECTION
+  /// with, so pass it on the handshake: the `Authorization: Bearer <key>`
+  /// header on a server/desktop/mobile client, or the protocols list
+  /// `['soniox-api-key', key]` in a browser (which cannot set headers).
+  /// Do not put `api_key` in the start message — Soniox refuses connections
+  /// without a key from January 15, 2027 on (see
+  /// https://soniox.com/docs/guides/websocket-authentication).
+  ///
   /// Should complete once the connection is established and ready to use.
   /// Throw if the connection cannot be established.
-  Future<void> connect(String url);
+  Future<void> connect(String url, {String? apiKey});
 
   /// Closes the WebSocket connection and releases any underlying resources.
   ///

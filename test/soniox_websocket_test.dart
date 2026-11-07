@@ -16,7 +16,7 @@ class FakeWebsocket with WebsocketContract {
   void receive(String message) => _incoming.add(message);
 
   @override
-  Future<void> connect(String url) async {
+  Future<void> connect(String url, {String? apiKey}) async {
     if (connectError != null) throw connectError!;
     if (connectGate != null) await connectGate!.future;
   }

@@ -66,7 +66,7 @@ class SonioxWebsocket {
     String url = 'wss://stt-rt.soniox.com/transcribe-websocket';
     _closed = false;
     try {
-      await websocket.connect(url);
+      await websocket.connect(url, apiKey: config.apiKey);
     } catch (e) {
       // The contract lets connect throw (including timeouts). Report it on the
       // errors stream instead of leaving an unhandled exception and a session

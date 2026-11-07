@@ -1,6 +1,6 @@
 name: vit_soniox
 description: Real-time speech-to-text transcription using the Soniox WebSocket API, with support for final/non-final tokens and speaker diarization.
-version: 1.0.3
+version: 2.0.0
 repository: https://github.com/TimeLord2010/vit_soniox
 
 environment:
